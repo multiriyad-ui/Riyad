@@ -1,0 +1,894 @@
+# Riyad (Web App) — Next.js + Firebase (Phone OTP) + Firestore + Storage + Tailwind
+# Features:
+# - Landing screen with animated "Riyad" title + small "Click to Register"
+# - Phone number login with OTP (Firebase Phone Auth)
+# - After login: 3 options (Education / Study / Smart Study)
+# - Education: upload PDFs + publish study articles; everyone logged-in can read
+# - Professional, responsive UI (Tailwind)
+
+# =========================
+# 1) FILE: package.json
+# =========================
+{
+  "name": "riyad-webapp",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "firebase": "^10.12.4",
+    "next": "^14.2.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.41",
+    "tailwindcss": "^3.4.10",
+    "typescript": "^5.5.4"
+  }
+}
+
+# =========================
+# 2) FILE: next.config.mjs
+# =========================
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true
+};
+export default nextConfig;
+
+# =========================
+# 3) FILE: postcss.config.mjs
+# =========================
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+};
+
+# =========================
+# 4) FILE: tailwind.config.ts
+# =========================
+import type { Config } from "tailwindcss";
+
+export default {
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      boxShadow: {
+        soft: "0 10px 30px rgba(0,0,0,0.08)"
+      },
+      keyframes: {
+        rise: {
+          "0%": { transform: "translateY(18px)", opacity: "0" },
+          "100%": { transform: "translateY(0)", opacity: "1" }
+        }
+      },
+      animation: {
+        rise: "rise 700ms ease-out both"
+      }
+    },
+  },
+  plugins: [],
+} satisfies Config;
+
+# =========================
+# 5) FILE: app/globals.css
+# =========================
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  @apply bg-gradient-to-b from-slate-50 to-white text-slate-900;
+}
+
+.container-page {
+  @apply mx-auto max-w-5xl px-4;
+}
+
+.card {
+  @apply rounded-2xl bg-white shadow-soft border border-slate-100;
+}
+
+.input {
+  @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none
+         focus:ring-4 focus:ring-slate-100 focus:border-slate-300;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center rounded-xl px-4 py-3 font-medium
+         transition active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed;
+}
+.btn-primary {
+  @apply btn bg-slate-900 text-white hover:bg-slate-800;
+}
+.btn-ghost {
+  @apply btn bg-slate-100 text-slate-900 hover:bg-slate-200;
+}
+.badge {
+  @apply inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700;
+}
+
+a.link {
+  @apply text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-500;
+}
+
+# =========================
+# 6) FILE: .env.example
+# =========================
+# Create a Firebase project -> Web App -> copy config values here.
+NEXT_PUBLIC_FIREBASE_API_KEY=xxxx
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=xxxx
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=xxxx
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=xxxx
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=xxxx
+NEXT_PUBLIC_FIREBASE_APP_ID=xxxx
+
+# =========================
+# 7) FILE: lib/firebase.ts
+# =========================
+import { initializeApp, getApps } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
+
+const firebaseConfig = {
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY!,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN!,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID!,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET!,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID!,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID!,
+};
+
+export const app = getApps().length ? getApps()[0]! : initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const storage = getStorage(app);
+
+# =========================
+# 8) FILE: components/Nav.tsx
+# =========================
+"use client";
+
+import Link from "next/link";
+import { useAuth } from "./auth/AuthProvider";
+
+export default function Nav() {
+  const { user, signOutNow } = useAuth();
+
+  return (
+    <div className="sticky top-0 z-30 border-b border-slate-100 bg-white/80 backdrop-blur">
+      <div className="container-page py-3 flex items-center justify-between">
+        <Link href={user ? "/dashboard" : "/"} className="font-black tracking-tight text-lg">
+          Riyad
+        </Link>
+
+        <div className="flex items-center gap-3">
+          {user ? (
+            <>
+              <span className="badge">
+                {user.phoneNumber ?? "Signed in"}
+              </span>
+              <button className="btn-ghost" onClick={signOutNow}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <Link className="btn-primary" href="/auth">
+              Register / Login
+            </Link>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+# =========================
+# 9) FILE: components/auth/AuthProvider.tsx
+# =========================
+"use client";
+
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { User, onAuthStateChanged, signOut } from "firebase/auth";
+import { auth } from "@/lib/firebase";
+
+type AuthCtx = {
+  user: User | null;
+  loading: boolean;
+  signOutNow: () => Promise<void>;
+};
+
+const Ctx = createContext<AuthCtx | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const value = useMemo<AuthCtx>(() => ({
+    user,
+    loading,
+    signOutNow: () => signOut(auth),
+  }), [user, loading]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useAuth() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useAuth must be used within AuthProvider");
+  return v;
+}
+
+# =========================
+# 10) FILE: app/layout.tsx
+# =========================
+import "./globals.css";
+import type { Metadata } from "next";
+import Nav from "@/components/Nav";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+
+export const metadata: Metadata = {
+  title: "Riyad",
+  description: "Education, Study & Smart Study for 18+ students",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <AuthProvider>
+          <Nav />
+          {children}
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}
+
+# =========================
+# 11) FILE: app/page.tsx  (Landing)
+# =========================
+import Link from "next/link";
+
+export default function Home() {
+  return (
+    <main className="container-page">
+      <section className="py-16 md:py-24">
+        <div className="card p-8 md:p-12">
+          <div className="max-w-2xl">
+            <h1 className="text-5xl md:text-6xl font-black tracking-tight animate-rise">
+              Riyad
+            </h1>
+            <p className="mt-4 text-slate-600 leading-relaxed">
+              A clean, smooth learning space for 18+ students: Education resources, Study help,
+              and Smart Study tools.
+            </p>
+
+            <div className="mt-8 flex items-center gap-3">
+              <Link href="/auth" className="btn-primary">
+                Click to Register
+              </Link>
+              <span className="text-xs text-slate-500">
+                (Phone number OTP verification)
+              </span>
+            </div>
+
+            <div className="mt-6 text-xs text-slate-500">
+              Note: This app uses OTP login. Please only proceed if you are 18+.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+# =========================
+# 12) FILE: app/auth/page.tsx  (Phone OTP)
+# =========================
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from "firebase/auth";
+import { auth } from "@/lib/firebase";
+import { useAuth } from "@/components/auth/AuthProvider";
+
+declare global {
+  interface Window {
+    recaptchaVerifier?: RecaptchaVerifier;
+  }
+}
+
+export default function AuthPage() {
+  const router = useRouter();
+  const { user, loading } = useAuth();
+
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [confirm, setConfirm] = useState<ConfirmationResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [isAdult, setIsAdult] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!loading && user) router.replace("/dashboard");
+  }, [loading, user, router]);
+
+  const canSend = useMemo(() => {
+    // Expect E.164 format: +8801..., +1..., etc.
+    return phone.trim().startsWith("+") && phone.trim().length >= 10 && isAdult;
+  }, [phone, isAdult]);
+
+  async function setupRecaptcha() {
+    if (window.recaptchaVerifier) return window.recaptchaVerifier;
+    window.recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
+      size: "normal",
+    });
+    return window.recaptchaVerifier;
+  }
+
+  async function sendOtp() {
+    setError(null);
+    setBusy(true);
+    try {
+      const verifier = await setupRecaptcha();
+      const result = await signInWithPhoneNumber(auth, phone.trim(), verifier);
+      setConfirm(result);
+    } catch (e: any) {
+      setError(e?.message ?? "Failed to send OTP. Check phone format and Firebase settings.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyOtp() {
+    if (!confirm) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await confirm.confirm(otp.trim());
+      router.replace("/dashboard");
+    } catch (e: any) {
+      setError(e?.message ?? "Invalid OTP.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="container-page py-10">
+      <div className="max-w-xl mx-auto">
+        <div className="card p-7 md:p-10">
+          <h2 className="text-2xl font-black tracking-tight">Register / Login</h2>
+          <p className="mt-2 text-slate-600">
+            Enter your mobile number (with country code). We will send an OTP.
+          </p>
+
+          <div className="mt-6 space-y-4">
+            {!confirm ? (
+              <>
+                <label className="block text-sm font-semibold text-slate-700">
+                  Mobile Number (E.164 format)
+                </label>
+                <input
+                  className="input"
+                  placeholder="+8801XXXXXXXXX"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  inputMode="tel"
+                />
+
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={isAdult}
+                    onChange={(e) => setIsAdult(e.target.checked)}
+                  />
+                  I confirm I am 18+
+                </label>
+
+                <div id="recaptcha-container" className="pt-2" />
+
+                <button
+                  className="btn-primary w-full"
+                  onClick={sendOtp}
+                  disabled={!canSend || busy}
+                >
+                  {busy ? "Sending..." : "Send OTP"}
+                </button>
+
+                <p className="text-xs text-slate-500">
+                  Tip: Your Firebase Phone Auth must be enabled, and your domain must be authorized in Firebase.
+                </p>
+              </>
+            ) : (
+              <>
+                <label className="block text-sm font-semibold text-slate-700">
+                  Enter OTP
+                </label>
+                <input
+                  className="input"
+                  placeholder="123456"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  inputMode="numeric"
+                />
+
+                <button
+                  className="btn-primary w-full"
+                  onClick={verifyOtp}
+                  disabled={otp.trim().length < 4 || busy}
+                >
+                  {busy ? "Verifying..." : "Verify & Enter"}
+                </button>
+
+                <button
+                  className="btn-ghost w-full"
+                  onClick={() => {
+                    setConfirm(null);
+                    setOtp("");
+                  }}
+                  disabled={busy}
+                >
+                  Change number
+                </button>
+              </>
+            )}
+
+            {error ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                {error}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+# =========================
+# 13) FILE: app/dashboard/page.tsx
+# =========================
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
+
+function OptionCard({
+  title,
+  desc,
+  href,
+}: {
+  title: string;
+  desc: string;
+  href: string;
+}) {
+  return (
+    <Link href={href} className="card p-6 hover:-translate-y-0.5 transition">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="text-xl font-extrabold">{title}</h3>
+          <p className="mt-2 text-slate-600">{desc}</p>
+        </div>
+        <span className="badge">Open</span>
+      </div>
+    </Link>
+  );
+}
+
+export default function Dashboard() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/auth");
+  }, [loading, user, router]);
+
+  return (
+    <main className="container-page py-10">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-3xl font-black tracking-tight">Welcome</h1>
+          <p className="text-slate-600 mt-1">
+            Choose one option to continue.
+          </p>
+        </div>
+        {user?.phoneNumber ? <div className="badge">{user.phoneNumber}</div> : null}
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-5 mt-8">
+        <OptionCard
+          title="Education"
+          desc="Upload PDFs and publish study articles. Everyone can read."
+          href="/education"
+        />
+        <OptionCard
+          title="Study"
+          desc="Study section (can be expanded with notes, Q&A, syllabus)."
+          href="/study"
+        />
+        <OptionCard
+          title="Smart Study"
+          desc="Smart tools (timers, plans, AI summaries — future-ready)."
+          href="/smart-study"
+        />
+      </div>
+    </main>
+  );
+}
+
+# =========================
+# 14) FILE: app/education/page.tsx  (PDF Upload + Article Publish + List)
+# =========================
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { db, storage } from "@/lib/firebase";
+import {
+  addDoc,
+  collection,
+  serverTimestamp,
+  query,
+  orderBy,
+  onSnapshot,
+  DocumentData,
+} from "firebase/firestore";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+
+type Resource = {
+  id: string;
+  title: string;
+  kind: "pdf" | "article";
+  article?: string;
+  pdfUrl?: string;
+  createdAt?: any;
+  createdBy?: string;
+};
+
+export default function EducationPage() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  const [tab, setTab] = useState<"pdf" | "article">("pdf");
+  const [title, setTitle] = useState("");
+  const [article, setArticle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [items, setItems] = useState<Resource[]>([]);
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/auth");
+  }, [loading, user, router]);
+
+  useEffect(() => {
+    const q = query(collection(db, "resources"), orderBy("createdAt", "desc"));
+    const unsub = onSnapshot(q, (snap) => {
+      const list: Resource[] = [];
+      snap.forEach((d) => {
+        const data = d.data() as DocumentData;
+        list.push({
+          id: d.id,
+          title: data.title,
+          kind: data.kind,
+          article: data.article,
+          pdfUrl: data.pdfUrl,
+          createdAt: data.createdAt,
+          createdBy: data.createdBy,
+        });
+      });
+      setItems(list);
+    });
+    return () => unsub();
+  }, []);
+
+  const canPublish = useMemo(() => {
+    if (!user) return false;
+    if (!title.trim()) return false;
+    if (tab === "article") return article.trim().length >= 20;
+    if (tab === "pdf") return !!file && file.type === "application/pdf";
+    return false;
+  }, [user, title, article, file, tab]);
+
+  async function publish() {
+    if (!user) return;
+    setError(null);
+    setBusy(true);
+    try {
+      if (tab === "article") {
+        await addDoc(collection(db, "resources"), {
+          title: title.trim(),
+          kind: "article",
+          article: article.trim(),
+          createdAt: serverTimestamp(),
+          createdBy: user.uid,
+        });
+      } else {
+        if (!file) throw new Error("Select a PDF file.");
+        if (file.type !== "application/pdf") throw new Error("Only PDF is allowed.");
+
+        const path = `pdfs/${user.uid}/${Date.now()}-${file.name}`;
+        const storageRef = ref(storage, path);
+        await uploadBytes(storageRef, file);
+        const pdfUrl = await getDownloadURL(storageRef);
+
+        await addDoc(collection(db, "resources"), {
+          title: title.trim(),
+          kind: "pdf",
+          pdfUrl,
+          createdAt: serverTimestamp(),
+          createdBy: user.uid,
+        });
+      }
+
+      setTitle("");
+      setArticle("");
+      setFile(null);
+    } catch (e: any) {
+      setError(e?.message ?? "Failed to publish.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="container-page py-10">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-3xl font-black tracking-tight">Education</h1>
+          <p className="mt-1 text-slate-600">
+            Upload PDFs or publish articles. Everyone inside the app can read them.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            className={tab === "pdf" ? "btn-primary" : "btn-ghost"}
+            onClick={() => setTab("pdf")}
+          >
+            Upload PDF
+          </button>
+          <button
+            className={tab === "article" ? "btn-primary" : "btn-ghost"}
+            onClick={() => setTab("article")}
+          >
+            Publish Article
+          </button>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6 mt-8">
+        <div className="card p-6">
+          <h2 className="text-xl font-extrabold">Create</h2>
+
+          <div className="mt-4 space-y-4">
+            <div>
+              <label className="block text-sm font-semibold text-slate-700">Title</label>
+              <input
+                className="input mt-2"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={tab === "pdf" ? "e.g., Biology Notes PDF" : "e.g., How to study effectively"}
+              />
+            </div>
+
+            {tab === "pdf" ? (
+              <div>
+                <label className="block text-sm font-semibold text-slate-700">PDF File</label>
+                <input
+                  className="mt-2 block w-full text-sm"
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+                <p className="mt-2 text-xs text-slate-500">
+                  Only PDF files. Uploaded PDFs are stored in Firebase Storage.
+                </p>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-sm font-semibold text-slate-700">Article</label>
+                <textarea
+                  className="input mt-2 min-h-[180px]"
+                  value={article}
+                  onChange={(e) => setArticle(e.target.value)}
+                  placeholder="Write your study article here (minimum ~20 characters)..."
+                />
+              </div>
+            )}
+
+            {error ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+                {error}
+              </div>
+            ) : null}
+
+            <button className="btn-primary w-full" disabled={!canPublish || busy} onClick={publish}>
+              {busy ? "Publishing..." : "Publish"}
+            </button>
+          </div>
+        </div>
+
+        <div className="card p-6">
+          <h2 className="text-xl font-extrabold">Read</h2>
+          <p className="mt-2 text-slate-600">
+            Latest uploads and articles:
+          </p>
+
+          <div className="mt-5 space-y-3">
+            {items.length === 0 ? (
+              <div className="text-slate-500 text-sm">No resources yet.</div>
+            ) : (
+              items.map((r) => (
+                <div key={r.id} className="rounded-xl border border-slate-100 p-4 hover:bg-slate-50 transition">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-bold">{r.title}</div>
+                      <div className="mt-1">
+                        <span className="badge">{r.kind.toUpperCase()}</span>
+                      </div>
+                    </div>
+
+                    {r.kind === "pdf" && r.pdfUrl ? (
+                      <a className="btn-ghost" href={r.pdfUrl} target="_blank" rel="noreferrer">
+                        Open PDF
+                      </a>
+                    ) : null}
+                  </div>
+
+                  {r.kind === "article" && r.article ? (
+                    <p className="mt-3 text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      {r.article}
+                    </p>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+# =========================
+# 15) FILE: app/study/page.tsx
+# =========================
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+
+export default function StudyPage() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/auth");
+  }, [loading, user, router]);
+
+  return (
+    <main className="container-page py-10">
+      <div className="card p-8">
+        <h1 className="text-3xl font-black tracking-tight">Study</h1>
+        <p className="mt-2 text-slate-600">
+          This section is ready for your next features: notes, Q&A, syllabus, topic lists, etc.
+        </p>
+      </div>
+    </main>
+  );
+}
+
+# =========================
+# 16) FILE: app/smart-study/page.tsx
+# =========================
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+
+export default function SmartStudyPage() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/auth");
+  }, [loading, user, router]);
+
+  return (
+    <main className="container-page py-10">
+      <div className="card p-8">
+        <h1 className="text-3xl font-black tracking-tight">Smart Study</h1>
+        <p className="mt-2 text-slate-600">
+          Add smart features here (study timer, routine planner, reminders, AI summaries).
+        </p>
+      </div>
+    </main>
+  );
+}
+
+# =========================
+# 17) FIREBASE SECURITY RULES (Firestore)
+# Put this in Firebase Console -> Firestore -> Rules
+# =========================
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /resources/{docId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.title is string
+                    && request.resource.data.kind in ['pdf', 'article'];
+      allow update, delete: if false; // keep simple & safe for now
+    }
+  }
+}
+
+# =========================
+# 18) FIREBASE SECURITY RULES (Storage)
+# Put this in Firebase Console -> Storage -> Rules
+# =========================
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /pdfs/{uid}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+
+# =========================
+# 19) HOW TO RUN (Quick Steps)
+# =========================
+# A) Create project
+#    npx create-next-app@latest riyad-webapp --ts --app
+#    (then install tailwind and replace files with above)
+#
+# B) Install deps
+#    npm i firebase
+#    npm i -D tailwindcss postcss autoprefixer
+#    npx tailwindcss init -p
+#
+# C) Firebase setup
+#    - Create Firebase project
+#    - Authentication -> Sign-in method -> enable "Phone"
+#    - Add your domain to Authorized domains (for local: localhost)
+#    - Create Web App and copy config to .env.local
+#
+# D) Run
+#    npm run dev
+#
+# Done.
